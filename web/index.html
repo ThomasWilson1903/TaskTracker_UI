@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Manager - Авторизация</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body>
+    <div class="container">
+        <div class="auth-container" id="authContainer">
+            <!-- Форма входа -->
+            <div class="form-container active" id="loginForm">
+                <div class="form-header">
+                    <h2><i class="fas fa-sign-in-alt"></i> Вход в систему</h2>
+                    <p>Введите свои учетные данные</p>
+                </div>
+                <form id="loginFormElement">
+                    <div class="form-group">
+                        <label for="loginUsername">
+                            <i class="fas fa-user"></i> Имя пользователя
+                        </label>
+                        <input type="text" id="loginUsername" required 
+                               placeholder="Введите имя пользователя">
+                        <!-- Убрали фиксированный div для ошибок -->
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="loginPassword">
+                            <i class="fas fa-lock"></i> Пароль
+                        </label>
+                        <div class="password-container">
+                            <input type="password" id="loginPassword" required 
+                                   placeholder="Введите пароль">
+                            <button type="button" class="toggle-password" 
+                                    data-target="loginPassword">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <!-- Убрали фиксированный div для ошибок -->
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" id="loginBtn">
+                        <span class="btn-text">Войти</span>
+                        <div class="spinner hidden" id="loginSpinner"></div>
+                    </button>
+                    
+                    <div class="form-footer">
+                        <p>Нет аккаунта? 
+                            <a href="#" id="showRegister">Зарегистрироваться</a>
+                        </p>
+                    </div>
+                </form>
+            </div>
+            
+            <!-- Форма регистрации -->
+            <div class="form-container" id="registerForm">
+                <div class="form-header">
+                    <h2><i class="fas fa-user-plus"></i> Регистрация</h2>
+                    <p>Создайте новый аккаунт</p>
+                </div>
+                <form id="registerFormElement">
+                    <div class="form-group">
+                        <label for="registerUsername">
+                            <i class="fas fa-user"></i> Имя пользователя
+                        </label>
+                        <input type="text" id="registerUsername" required 
+                               placeholder="Придумайте имя пользователя">
+                        <div class="hint">Минимум 3 символа</div>
+                        <!-- Убрали фиксированный div для ошибок -->
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="registerPassword">
+                            <i class="fas fa-lock"></i> Пароль
+                        </label>
+                        <div class="password-container">
+                            <input type="password" id="registerPassword" required 
+                                   placeholder="Придумайте пароль">
+                            <button type="button" class="toggle-password" 
+                                    data-target="registerPassword">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <div class="hint">Минимум 8 символов</div>
+                        <!-- Убрали фиксированный div для ошибок -->
+                    </div>
+                    
+                    <div class="form-group">
+                        <label for="confirmPassword">
+                            <i class="fas fa-lock"></i> Подтвердите пароль
+                        </label>
+                        <div class="password-container">
+                            <input type="password" id="confirmPassword" required 
+                                   placeholder="Повторите пароль">
+                            <button type="button" class="toggle-password" 
+                                    data-target="confirmPassword">
+                                <i class="fas fa-eye"></i>
+                            </button>
+                        </div>
+                        <!-- Убрали фиксированный div для ошибок -->
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" id="registerBtn">
+                        <span class="btn-text">Зарегистрироваться</span>
+                        <div class="spinner hidden" id="registerSpinner"></div>
+                    </button>
+                    
+                    <div class="form-footer">
+                        <p>Уже есть аккаунт? 
+                            <a href="#" id="showLogin">Войти</a>
+                        </p>
+                    </div>
+                </form>
+            </div>
+        </div>
+        
+        <!-- Уведомления -->
+        <div id="notificationContainer" class="notification-container"></div>
+        
+        <!-- Информация о пользователе (после входа) -->
+        <div class="user-info hidden" id="userInfo">
+            <div class="user-card">
+                <div class="user-header">
+                    <i class="fas fa-user-circle"></i>
+                    <h3 id="welcomeMessage">Добро пожаловать!</h3>
+                </div>
+                <div class="user-details">
+                    <p><strong>Имя пользователя:</strong> <span id="userUsername"></span></p>
+                    <p><strong>ID:</strong> <span id="userId"></span></p>
+                    <p><strong>Токен:</strong> <span id="tokenPreview"></span></p>
+                </div>
+                <div class="user-actions">
+                    <button class="btn btn-secondary" id="viewTasksBtn">
+                        <i class="fas fa-tasks"></i> Просмотреть задачи
+                    </button>
+                    <button class="btn btn-logout" id="logoutBtn">
+                        <i class="fas fa-sign-out-alt"></i> Выйти
+                    </button>
+                </div>
+            </div>
+        </div>
+        
+        <!-- Список задач (после входа) -->
+        <div class="tasks-container hidden" id="tasksContainer">
+            <div class="tasks-header">
+                <h2><i class="fas fa-tasks"></i> Мои задачи</h2>
+                <button class="btn btn-secondary" id="backToProfileBtn">
+                    <i class="fas fa-arrow-left"></i> Назад к профилю
+                </button>
+            </div>
+            <div id="tasksList" class="tasks-list">
+                <!-- Задачи будут загружены здесь -->
+            </div>
+            <div id="tasksLoading" class="loading hidden">
+                <div class="spinner"></div>
+                <p>Загрузка задач...</p>
+            </div>
+        </div>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+</html>
