@@ -1,0 +1,50 @@
+{
+  "name": "tasktracker_ui",
+  "version": "1.0.0",
+  "description": "Frontend интерфейс для Task Tracker API",
+  "homepage": "https://github.com/ThomasWilson1903/TaskTracker_UI#readme",
+  "bugs": {
+    "url": "https://github.com/ThomasWilson1903/TaskTracker_UI/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ThomasWilson1903/TaskTracker_UI.git"
+  },
+  "license": "MIT",
+  "author": "ThomasWilson1903",
+  "type": "module",
+  "main": "js/main.js",
+  "scripts": {
+    "start": "live-server --port=5500 --open=index.html",
+    "dev": "live-server --port=5500 --open=index.html --watch=.",
+    "build": "echo 'No build step configured'",
+    "test": "echo 'No tests yet'",
+    "test:unit": "jest js/",
+    "test:watch": "jest --watch js/",
+    "test:coverage": "jest --coverage",
+    "lint": "eslint js/",
+    "lint:fix": "eslint js/ --fix",
+    "format": "prettier --write 'js/**/*.js' '*.html' '*.css'",
+    "clean": "rm -rf node_modules package-lock.json",
+    "reinstall": "npm run clean && npm install"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "live-server": "^1.2.2"
+  },
+  "engines": {
+    "node": ">=16.0.0",
+    "npm": ">=8.0.0"
+  },
+  "keywords": [
+    "task-manager",
+    "frontend",
+    "javascript",
+    "html",
+    "css"
+  ],
+  "browserslist": [
+    "last 2 versions",
+    "not dead"
+  ]
+}

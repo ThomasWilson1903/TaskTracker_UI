@@ -23,7 +23,7 @@
                         </label>
                         <input type="text" id="loginUsername" required 
                                placeholder="Введите имя пользователя">
-                        <!-- Убрали фиксированный div для ошибок -->
+                        <div class="error-message" id="loginUsernameError"></div>
                     </div>
                     
                     <div class="form-group">
@@ -38,7 +38,7 @@
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>
-                        <!-- Убрали фиксированный div для ошибок -->
+                        <div class="error-message" id="loginPasswordError"></div>
                     </div>
                     
                     <button type="submit" class="btn btn-primary" id="loginBtn">
@@ -68,7 +68,7 @@
                         <input type="text" id="registerUsername" required 
                                placeholder="Придумайте имя пользователя">
                         <div class="hint">Минимум 3 символа</div>
-                        <!-- Убрали фиксированный div для ошибок -->
+                        <div class="error-message" id="registerUsernameError"></div>
                     </div>
                     
                     <div class="form-group">
@@ -84,7 +84,7 @@
                             </button>
                         </div>
                         <div class="hint">Минимум 8 символов</div>
-                        <!-- Убрали фиксированный div для ошибок -->
+                        <div class="error-message" id="registerPasswordError"></div>
                     </div>
                     
                     <div class="form-group">
@@ -99,7 +99,7 @@
                                 <i class="fas fa-eye"></i>
                             </button>
                         </div>
-                        <!-- Убрали фиксированный div для ошибок -->
+                        <div class="error-message" id="confirmPasswordError"></div>
                     </div>
                     
                     <button type="submit" class="btn btn-primary" id="registerBtn">
@@ -160,6 +160,13 @@
         </div>
     </div>
 
-    <script src="script.js"></script>
+    <script type="module" src="js/config.js"></script>
+    <script type="module" src="js/utils.js"></script>
+    <script type="module" src="js/ui.js"></script>
+    <script type="module" src="js/validation.js"></script>
+    <script type="module" src="js/auth.js"></script>
+    <script type="module" src="js/api.js"></script>
+    <script type="module" src="js/tasks.js"></script>
+    <script type="module" src="js/main.js"></script>
 </body>
 </html>

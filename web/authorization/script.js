@@ -1,5 +1,5 @@
 // Конфигурация API
-const API_BASE_URL = 'http://localhost:8080/api';
+const API_BASE_URL = 'http://localhost:8080'; // Замените на ваш URL API
 const API_ENDPOINTS = {
     REGISTER: '/register',
     LOGIN: '/login',
@@ -9,6 +9,10 @@ const API_ENDPOINTS = {
 // Состояние приложения
 let currentUser = null;
 let authToken = null;
+let refreshToken = null;
+let tokenExpiry = null;
+let isRefreshing = false;
+let refreshQueue = [];
 
 // DOM элементы
 const loginForm = document.getElementById('loginFormElement');
@@ -23,6 +27,7 @@ const notificationContainer = document.getElementById('notificationContainer');
 document.addEventListener('DOMContentLoaded', () => {
     initEventListeners();
     checkAuthStatus();
+    // startTokenRefreshCheck();
 });
 
 // Инициализация обработчиков событий
@@ -59,16 +64,169 @@ function initEventListeners() {
 function checkAuthStatus() {
     const token = localStorage.getItem('authToken');
     const user = localStorage.getItem('user');
+    const expiry = localStorage.getItem('tokenExpiry');
     
-    if (token && user) {
+    if (token && user && expiry) {
         authToken = token;
         currentUser = JSON.parse(user);
-        showUserInfo();
-        updateUserInfo();
+        tokenExpiry = parseInt(expiry);
+        
+        // Проверяем, не истек ли токен
+        if (Date.now() < tokenExpiry) {
+            showUserInfo();
+            updateUserInfo();
+        } else {
+            // Токен истек, очищаем
+            clearAuthData();
+            showNotification('Сессия истекла', 'Пожалуйста, войдите снова', 'info');
+            showLoginForm();
+        }
     } else {
         showLoginForm();
     }
 }
+
+
+
+// Обертка для fetch с обработкой ошибок и обновлением токена
+async function authFetch(url, options = {}) {
+    // Добавляем токен к запросу, если он есть
+    if (authToken) {
+        options.headers = {
+            ...options.headers,
+            'Authorization': `Bearer ${authToken}`
+        };
+    }
+    
+    // Добавляем Content-Type по умолчанию для POST/PUT/PATCH
+    if (!options.headers?.['Content-Type'] && 
+        ['POST', 'PUT', 'PATCH'].includes(options.method)) {
+        options.headers = {
+            ...options.headers,
+            'Content-Type': 'application/json'
+        };
+    }
+    
+    try {
+        const response = await fetch(API_BASE_URL + url, options);
+        
+        // Если получили 401/403, пытаемся обновить токен и повторить запрос
+        if (response.status === 401 || response.status === 403) {
+            console.log('Получена ошибка авторизации, пытаемся обновить токен...');
+            
+            // Пытаемся обновить токен
+            const refreshSuccess = await refreshAuthToken();
+            
+            if (refreshSuccess) {
+                // Повторяем оригинальный запрос с новым токеном
+                options.headers = {
+                    ...options.headers,
+                    'Authorization': `Bearer ${authToken}`
+                };
+                return await fetch(API_BASE_URL + url, options);
+            } else {
+                // Не удалось обновить токен, выходим
+                showNotification('Сессия истекла', 'Пожалуйста, войдите снова', 'error');
+                handleLogout();
+                return response;
+            }
+        }
+        
+        return response;
+    } catch (error) {
+        console.error('Ошибка сети:', error);
+        throw error;
+    }
+}
+
+// Обновление токена
+async function refreshAuthToken() {
+    // Если уже в процессе обновления, ждем
+    if (isRefreshing) {
+        return new Promise((resolve) => {
+            refreshQueue.push(resolve);
+        });
+    }
+    
+    isRefreshing = true;
+    
+    try {
+        // Сохраняем старые данные для повторной аутентификации
+        const oldToken = authToken;
+        const oldUser = currentUser;
+        
+        // Способ 1: Если есть refresh токен
+        if (refreshToken) {
+            const response = await fetch(API_BASE_URL + API_ENDPOINTS.REFRESH, {
+                method: 'POST',
+                headers: {
+                    'Authorization': `Bearer ${oldToken}`,
+                    'Content-Type': 'application/json'
+                },
+                body: JSON.stringify({ refresh_token: refreshToken })
+            });
+            
+            if (response.ok) {
+                const data = await response.json();
+                updateAuthData(data);
+                return true;
+            }
+        }
+        
+        // Способ 2: Полная повторная аутентификация (перелогин)
+        if (oldUser) {
+            // Здесь нужно сохранить логин и пароль в memory или secure storage
+            // В реальном приложении используйте secure storage или refresh токены
+            console.log('Попытка повторной аутентификации...');
+            
+            // В реальном приложении здесь нужно достать логин/пароль из secure storage
+            // Для демо показываем сообщение
+            showNotification('Требуется повторный вход', 'Пожалуйста, войдите снова', 'info');
+            handleLogout();
+            return false;
+        }
+        
+        return false;
+    } catch (error) {
+        console.error('Ошибка обновления токена:', error);
+        return false;
+    } finally {
+        isRefreshing = false;
+        
+        // Обрабатываем ожидающие запросы
+        refreshQueue.forEach(resolve => resolve(false));
+        refreshQueue = [];
+    }
+}
+
+// Обновление данных аутентификации
+function updateAuthData(data) {
+    if (data.token) {
+        authToken = data.token;
+        localStorage.setItem('authToken', authToken);
+        
+        // Устанавливаем время истечения (например, 1 час)
+        const expiryTime = Date.now() + (60 * 60 * 1000); // 1 час
+        tokenExpiry = expiryTime;
+        localStorage.setItem('tokenExpiry', expiryTime.toString());
+        
+        if (data.refreshToken) {
+            refreshToken = data.refreshToken;
+            localStorage.setItem('refreshToken', refreshToken);
+        }
+        
+        if (data.user) {
+            currentUser = data.user;
+            localStorage.setItem('user', JSON.stringify(currentUser));
+            updateUserInfo();
+        }
+        
+        showNotification('Токен обновлен', 'Сессия продлена', 'success');
+        return true;
+    }
+    return false;
+}
+
 
 // Показать форму входа
 function showLoginForm() {
@@ -94,7 +252,9 @@ async function handleLogin(e) {
     const password = document.getElementById('loginPassword').value;
     
     // Валидация
-    if (!validateLoginForm(username, password)) {
+    const errors = validateLoginForm(username, password);
+    if (errors.length > 0) {
+        showErrors('login', errors);
         return;
     }
     
@@ -117,13 +277,8 @@ async function handleLogin(e) {
         const data = await response.json();
         
         if (response.ok) {
-            // Сохраняем токен и данные пользователя
-            authToken = data.token;
-            currentUser = data.user;
-            
-            localStorage.setItem('authToken', authToken);
-            localStorage.setItem('user', JSON.stringify(currentUser));
-            
+            // Сохраняем данные аутентификации
+            updateAuthData(data);
             showNotification('Успешный вход', 'Добро пожаловать!', 'success');
             showUserInfo();
             updateUserInfo();
@@ -132,22 +287,134 @@ async function handleLogin(e) {
             
             // Показать ошибки
             if (data.details) {
-                data.details.forEach(error => {
-                    const errorElement = document.getElementById(`login${capitalizeFirst(error.field)}Error`);
-                    if (errorElement) {
-                        errorElement.textContent = error.message;
-                    }
-                });
+                const fieldErrors = data.details.map(error => ({
+                    field: error.field,
+                    message: error.message
+                }));
+                showErrors('login', fieldErrors);
+            } else {
+                showErrors('login', [{ field: 'general', message: data.message || 'Ошибка входа' }]);
             }
         }
     } catch (error) {
         showNotification('Ошибка сети', 'Не удалось подключиться к серверу', 'error');
+        showErrors('login', [{ field: 'general', message: 'Ошибка сети' }]);
     } finally {
         // Скрыть загрузку
         loginBtn.disabled = false;
         spinner.classList.add('hidden');
     }
 }
+// Загрузка задач с автоматическим обновлением токена
+async function loadTasks() {
+    if (!authToken) {
+        showNotification('Ошибка', 'Требуется авторизация', 'error');
+        showLoginForm();
+        return;
+    }
+    
+    // Показать контейнер задач
+    userInfoContainer.classList.add('hidden');
+    tasksContainer.classList.remove('hidden');
+    
+    const tasksList = document.getElementById('tasksList');
+    const tasksLoading = document.getElementById('tasksLoading');
+    
+    // Показать загрузку
+    tasksList.innerHTML = '';
+    tasksLoading.classList.remove('hidden');
+    
+    try {
+        // Используем authFetch вместо обычного fetch
+        const response = await authFetch(API_ENDPOINTS.TASKS, {
+            method: 'GET'
+        });
+        
+        if (response.ok) {
+            const data = await response.json();
+            displayTasks(data.data || []);
+        } else {
+            const error = await response.json();
+            showNotification('Ошибка', error.message || 'Не удалось загрузить задачи', 'error');
+            tasksList.innerHTML = '<p class="no-tasks">Не удалось загрузить задачи</p>';
+        }
+    } catch (error) {
+        console.error('Ошибка при загрузке задач:', error);
+        showNotification('Ошибка сети', 'Не удалось подключиться к серверу', 'error');
+        tasksList.innerHTML = '<p class="no-tasks">Ошибка при загрузке задач</p>';
+    } finally {
+        tasksLoading.classList.add('hidden');
+    }
+}
+
+// Загрузка задачи по ID (пример использования)
+async function loadTaskById(taskId) {
+    try {
+        const response = await authFetch(`/tasks/${taskId}`, {
+            method: 'GET'
+        });
+        
+        if (response.ok) {
+            return await response.json();
+        } else if (response.status === 404) {
+            showNotification('Задача не найдена', 'Задача была удалена или не существует', 'error');
+            return null;
+        } else {
+            const error = await response.json();
+            showNotification('Ошибка', error.message || 'Не удалось загрузить задачу', 'error');
+            return null;
+        }
+    } catch (error) {
+        console.error('Ошибка при загрузке задачи:', error);
+        return null;
+    }
+}
+// Создание новой задачи (пример)
+async function createTask(taskData) {
+    try {
+        const response = await authFetch(API_ENDPOINTS.TASKS, {
+            method: 'POST',
+            body: JSON.stringify(taskData)
+        });
+        
+        if (response.ok) {
+            const newTask = await response.json();
+            showNotification('Задача создана', 'Новая задача успешно добавлена', 'success');
+            return newTask;
+        } else {
+            const error = await response.json();
+            showNotification('Ошибка', error.message || 'Не удалось создать задачу', 'error');
+            return null;
+        }
+    } catch (error) {
+        console.error('Ошибка при создании задачи:', error);
+        return null;
+    }
+}
+
+// Обновление задачи (пример)
+async function updateTask(taskId, updateData) {
+    try {
+        const response = await authFetch(`/tasks/${taskId}`, {
+            method: 'PUT',
+            body: JSON.stringify(updateData)
+        });
+        
+        if (response.ok) {
+            const updatedTask = await response.json();
+            showNotification('Задача обновлена', 'Изменения успешно сохранены', 'success');
+            return updatedTask;
+        } else {
+            const error = await response.json();
+            showNotification('Ошибка', error.message || 'Не удалось обновить задачу', 'error');
+            return null;
+        }
+    } catch (error) {
+        console.error('Ошибка при обновлении задачи:', error);
+        return null;
+    }
+}
+
 
 // Обработка регистрации
 async function handleRegister(e) {
@@ -285,9 +552,41 @@ function updateUserInfo() {
     document.getElementById('welcomeMessage').textContent = `Добро пожаловать, ${currentUser.username}!`;
     document.getElementById('userUsername').textContent = currentUser.username;
     document.getElementById('userId').textContent = currentUser.id;
-    document.getElementById('tokenPreview').textContent = authToken ? 
-        `${authToken.substring(0, 20)}...` : 'Токен не найден';
+    
+    // Показываем информацию о токене
+    if (authToken) {
+        const tokenPreview = authToken.length > 20 ? 
+            `${authToken.substring(0, 20)}...` : authToken;
+        document.getElementById('tokenPreview').textContent = tokenPreview;
+        
+        // Показываем время до истечения токена
+        if (tokenExpiry) {
+            const timeLeft = Math.max(0, tokenExpiry - Date.now());
+            const minutesLeft = Math.floor(timeLeft / (60 * 1000));
+            
+            const expiryInfo = document.getElementById('tokenExpiryInfo');
+            if (!expiryInfo) {
+                const userDetails = document.querySelector('.user-details');
+                const expiryElement = document.createElement('p');
+                expiryElement.id = 'tokenExpiryInfo';
+                expiryElement.innerHTML = `<strong>Токен истечет через:</strong> <span id="tokenExpiryTime">${minutesLeft} минут</span>`;
+                userDetails.appendChild(expiryElement);
+                
+                // Обновляем таймер каждую минуту
+                setInterval(() => {
+                    if (tokenExpiry) {
+                        const timeLeft = Math.max(0, tokenExpiry - Date.now());
+                        const minutes = Math.floor(timeLeft / (60 * 1000));
+                        const seconds = Math.floor((timeLeft % (60 * 1000)) / 1000);
+                        document.getElementById('tokenExpiryTime').textContent = 
+                            `${minutes}:${seconds.toString().padStart(2, '0')}`;
+                    }
+                }, 1000);
+            }
+        }
+    }
 }
+
 
 // Загрузка задач
 async function loadTasks() {
@@ -371,10 +670,12 @@ function displayTasks(tasks) {
 
 // Выход из системы
 function handleLogout() {
-    currentUser = null;
-    authToken = null;
-    localStorage.removeItem('authToken');
-    localStorage.removeItem('user');
+    // Очищаем все данные аутентификации
+    clearAuthData();
+    
+    // Очищаем очередь обновления
+    refreshQueue = [];
+    isRefreshing = false;
     
     showNotification('Выход', 'Вы успешно вышли из системы', 'info');
     showLoginForm();
@@ -382,6 +683,20 @@ function handleLogout() {
     userInfoContainer.classList.add('hidden');
     tasksContainer.classList.add('hidden');
 }
+
+// Очистка данных аутентификации
+function clearAuthData() {
+    currentUser = null;
+    authToken = null;
+    refreshToken = null;
+    tokenExpiry = null;
+    
+    localStorage.removeItem('authToken');
+    localStorage.removeItem('user');
+    localStorage.removeItem('refreshToken');
+    localStorage.removeItem('tokenExpiry');
+}
+
 
 // Показать уведомление
 function showNotification(title, message, type = 'info') {
@@ -446,4 +761,38 @@ function formatDate(dateString) {
 // Вспомогательная функция
 function capitalizeFirst(string) {
     return string.charAt(0).toUpperCase() + string.slice(1);
+}
+// Показать ошибки в форме
+function showErrors(formType, errors) {
+    clearFormErrors(formType);
+    
+    errors.forEach(error => {
+        const input = document.getElementById(`${formType}${capitalizeFirst(error.field)}`);
+        if (input) {
+            input.classList.add('error');
+        }
+        
+        const errorElement = document.createElement('div');
+        errorElement.className = 'error-message';
+        errorElement.id = `${formType}${capitalizeFirst(error.field)}Error`;
+        errorElement.textContent = error.message;
+        
+        // Находим родительский элемент и добавляем ошибку после input
+        if (error.field === 'username') {
+            const formGroup = input.closest('.form-group');
+            if (formGroup) {
+                const hint = formGroup.querySelector('.hint');
+                if (hint) {
+                    formGroup.insertBefore(errorElement, hint.nextSibling);
+                } else {
+                    formGroup.appendChild(errorElement);
+                }
+            }
+        } else {
+            const formGroup = input.closest('.form-group');
+            if (formGroup) {
+                formGroup.appendChild(errorElement);
+            }
+        }
+    });
 }
